@@ -36,15 +36,25 @@
 # CMD ["--help"]
 
 # בסיס - Python עם כלים למערכת
-FROM python:3.11-slim
+FROM python:3.11-slim-bookworm
 
 # התקנת תלויות מערכת (נדרש עבור tesseract, opencv, pdf2image)
-RUN apt-get update && apt-get install -y \
+RUN sed -i 's/deb.debian.org/deb.debian.org/; s/main/main contrib non-free/' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y \
+    wget \
+    ca-certificates \
     tesseract-ocr \
     tesseract-ocr-heb \
     poppler-utils \
     libgl1 \
     libglib2.0-0 \
+    libsm6 \
+    libxrender1 \
+    libxext6 \
+    xfonts-75dpi \
+    xfonts-base \
+    fontconfig \
+    wkhtmltopdf \
     && rm -rf /var/lib/apt/lists/*
 
 # תיקיית עבודה בתוך הקונטיינר
@@ -58,4 +68,4 @@ RUN pip install --no-cache-dir --trusted-host pypi.org --trusted-host files.pyth
 COPY . .
 
 # הפקודה להרצה
-CMD ["python", "main.py"]
+ENTRYPOINT ["python", "main.py"]

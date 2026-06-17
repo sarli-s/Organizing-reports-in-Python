@@ -1,21 +1,22 @@
 import os
 import sys
+import argparse
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 services_path = os.path.join(current_dir, "Services")
 sys.path.insert(0, services_path)
 sys.path.insert(0, current_dir)
 
-from transform import PDFToTextExtractor
-from clasification import DocumentClassifier
-from parser_A import ParserA
-from parser_B import ParserB
-from strategies.strategy_A import TypeATransformationStrategy
-from strategies.startegy_B import TypeNTransformationStrategy
-from strategies.strategy_decorator import ValidatingStrategyDecorator
-from transformation_service import TransformationService
-from renderers.renderer_A import RendererA
-from renderers.renderer_B import RendererN
+from Services.transform import PDFToTextExtractor
+from Services.clasification import DocumentClassifier
+from Services.parser_A import ParserA
+from Services.parser_B import ParserB
+from Services.strategies.strategy_A import TypeATransformationStrategy
+from Services.strategies.startegy_B import TypeNTransformationStrategy
+from Services.strategies.strategy_decorator import ValidatingStrategyDecorator
+from Services.transformation_service import TransformationService
+from Services.renderers.renderer_A import RendererA
+from Services.renderers.renderer_B import RendererN
 
 
 def build_registry(output_dir: str) -> dict:
@@ -25,16 +26,14 @@ def build_registry(output_dir: str) -> dict:
     }
 
 
-def run_pipeline(file_name: str):
-    pdf_path = os.path.join(current_dir, "Repositories", file_name)
+def run_pipeline(pdf_path: str, output_dir: str):
     if not os.path.exists(pdf_path):
-        print(f"Error: file {file_name} not found in Repositories/")
+        print(f"Error: file {pdf_path} not found")
         return
 
-    output_dir = os.path.join(current_dir, "output")
     os.makedirs(output_dir, exist_ok=True)
 
-    print(f"--- Starting pipeline for: {file_name} ---")
+    print(f"--- Starting pipeline for: {pdf_path} ---")
 
     # Step 1: OCR
     extractor = PDFToTextExtractor()
@@ -66,5 +65,9 @@ def run_pipeline(file_name: str):
 
 
 if __name__ == "__main__":
-    for f in ["a_r_9.pdf", "a_r_25.pdf", "n_r_5_n.pdf", "n_r_10_n.pdf"]:
-        run_pipeline(f)
+    parser = argparse.ArgumentParser(description="Process attendance report PDF")
+    parser.add_argument("input_file", help="Path to the input PDF file")
+    parser.add_argument("-o", "--output", required=True, help="Output directory for generated files")
+    
+    args = parser.parse_args()
+    run_pipeline(args.input_file, args.output)

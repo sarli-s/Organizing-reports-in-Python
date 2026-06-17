@@ -1,3 +1,4 @@
+import os
 import pytesseract
 from pdf2image import convert_from_path
 import cv2
@@ -5,8 +6,14 @@ import numpy as np
 from PIL import Image
 
 # נתיבים (תוודאי שהם נכונים אצלך)
-pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
-POPPLER_PATH = r'C:\Program Files\poppler\poppler-24.02.0\Library\bin'
+if os.name == 'nt':
+    windows_tesseract = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+    if os.path.exists(windows_tesseract):
+        pytesseract.pytesseract.tesseract_cmd = windows_tesseract
+    poppler_path = r'C:\Program Files\poppler\poppler-24.02.0\Library\bin'
+    POPPLER_PATH = poppler_path if os.path.exists(poppler_path) else None
+else:
+    POPPLER_PATH = None
 
 class PDFToTextExtractor:
     def process_pdf(self, pdf_path):
