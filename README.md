@@ -1,141 +1,96 @@
-# Attendance Report Processor
+# Attendance Report OCR Pipeline
 
-A Python CLI tool that reads employee attendance PDF reports, applies deterministic
-transformations to produce a realistic variation, and outputs new HTML and PDF files
-that mirror the original format.
+A Python pipeline that turns scanned Hebrew attendance PDFs into structured data:
+image preprocessing with OpenCV, Hebrew/English OCR with Tesseract, automatic
+document classification, parsing into typed objects, and rendering to HTML and PDF.
 
-## Supported Report Types
+> **Note on the data:** this is a portfolio project. The transformation step
+> deliberately shifts times and fills in missing rows in order to demonstrate the
+> Strategy and Decorator patterns. The output is modified sample data. It is not a
+> real attendance record and must not be used for payroll or reporting.
 
-- **Type A** – Nasher HR format (נ.ע. הנשר כח אדם בע"מ)
-- **Type N** – Monthly employee card format (כרטיס עובד לחודש)
+## What it demonstrates
 
-## Architecture
+- **Image processing:** PDF pages rendered at 400 DPI, converted to grayscale and
+  binarized with Otsu thresholding before OCR
+- **Hebrew OCR:** Tesseract with combined `heb+eng` language data
+- **Document classification:** keyword scoring that routes each file to the right parser
+- **Clean design:** Template Method, Strategy and Decorator patterns
+- **Delivery:** Docker image with all system dependencies, plus unit and integration tests
 
-The pipeline follows a clean layered architecture using several design patterns:
+## Pipeline
 
 ```
 PDF file
-│
-▼ PDFToTextExtractor      — OCR via Tesseract (image preprocessing with OpenCV)
-│
-▼ DocumentClassifier      — Keyword scoring → "A" or "N"
-│
-▼ ParserFactory           — Template Method pattern
-  ParserA / ParserB       — Build AttendanceReport domain objects
-│
-▼ TransformationService   — Strategy pattern with registry
-  ValidatingStrategyDecorator  — Decorator pattern: validates every transformed row
-  TypeAStrategy / TypeNStrategy — Deterministic time shifts (±5 min based on date)
-│
-▼ RendererA / RendererN   — Template Method pattern: HTML → PDF output
+  |
+  v
+PDFToTextExtractor      PDF -> image -> grayscale -> Otsu threshold -> OCR
+  |
+  v
+DocumentClassifier      keyword scoring -> type "A" or "N"
+  |
+  v
+ParserA / ParserB       raw text -> AttendanceReport objects
+  |
+  v
+TransformationService   demo step: produces modified sample data
+  |
+  v
+RendererA / RendererN   HTML -> PDF
 ```
 
-## Design Patterns Used
+## Supported layouts
 
-- **Template Method** – `BaseParser.parse()` defines the algorithm skeleton;
-  subclasses override `_parse_row`, `_is_header_line`, `_parse_summary`.
-  Same pattern used in `BaseRenderer.render()`.
+| Type | Layout |
+|---|---|
+| A | Daily table with location, break and 100% / 125% / 150% hour columns |
+| N | Monthly employee card with hourly rate and total payment |
 
-- **Strategy** – `TransformationService` holds a registry mapping report type
-  to a strategy object. Adding a new report type requires only one new class
-  and one registry entry — nothing else changes.
+## Design patterns
 
-- **Decorator** – `ValidatingStrategyDecorator` wraps any strategy and validates
-  its output. If validation fails, the service falls back to the original row.
-  The service cannot distinguish a raw strategy from a decorated one.
+- **Template Method:** the base parser and base renderer define the algorithm, and
+  subclasses supply the layout-specific steps.
+- **Strategy:** `TransformationService` looks up a strategy by report type, so a new
+  type needs one new class and one registry entry.
+- **Decorator:** `ValidatingStrategyDecorator` wraps a strategy and checks each row.
+  If validation fails, the service keeps the original row.
 
-- **Shared Domain Model** – `AttendanceRow` is a single dataclass shared by both
-  report types. Type-specific fields use `Optional` with `None` defaults.
+## The transformation step
 
-## Project Structure
+- Entry and exit times shift by up to 5 minutes, deterministically, based on the date
+- Type A: overtime split into 100% / 125% / 150%, and missing locations filled in
+- Type N: missing rows filled with the report's average hours, and the hourly rate
+  derived from a fixed example salary
 
-```
-03/
-├── Entities/
-│   └── attendance.py              # AttendanceRow, AttendanceReport dataclasses
-├── Repositories/                  # Input PDF samples
-├── Services/
-│   ├── transform.py               # OCR extraction
-│   ├── clasification.py           # Document classifier
-│   ├── parser_factory.py          # BaseParser (Template Method)
-│   ├── parser_A.py                # Type A parser
-│   ├── parser_B.py                # Type B/N parser
-│   ├── transformation_service.py  # TransformationService
-│   ├── strategies/
-│   │   ├── strategy_base.py       # BaseTransformationStrategy interface
-│   │   ├── strategy_A.py          # Type A transformation + enrichment
-│   │   ├── strategy_N.py          # Type N transformation + enrichment
-│   │   └── strategy_decorator.py  # ValidatingStrategyDecorator
-│   └── renderers/
-│       ├── renderer_base.py       # BaseRenderer (Template Method)
-│       ├── renderer_A.py          # Type A HTML/PDF renderer
-│       └── renderer_N.py          # Type N HTML/PDF renderer
-├── output/                        # Generated files
-├── main.py                        # CLI entry point
-├── requirements.txt               # Project dependencies
-├── Dockerfile                     # Docker container configuration
-└── README.md                      # Project documentation
-```
+## Running
 
-## Running Locally
-
-### Prerequisites
-
-- Python 3.11+
-- Tesseract OCR with Hebrew language pack
-- Poppler
-- wkhtmltopdf
-
-### Installation
+Requirements: Python 3.11, Tesseract with the Hebrew language pack, Poppler, wkhtmltopdf.
 
 ```bash
 pip install -r requirements.txt
+python main.py
 ```
 
-### Usage
+`main.py` reads the PDF files listed at the bottom of the file from a local
+`Repositories/` folder and writes the results to `output/`. The input PDFs are not
+included in this repository. Example results are in `samples/`.
+
+## Tests
 
 ```bash
-python main.py <path_to_pdf> -o <output_directory>
+pip install pytest
+pytest tests/test_pipeline.py      # unit tests, no input files needed
+pytest tests/test_integration.py   # needs the input PDFs in Repositories/
 ```
 
-#### Examples
+## Project structure
 
-```bash
-python main.py Repositories/a_r_9.pdf -o output/
-python main.py Repositories/n_r_5_n.pdf -o output/
 ```
-
-## Running with Docker
-
-### Build
-
-```bash
-docker build -t attendance-report .
+Entities/        attendance data classes
+Services/        OCR, classification, parsers, transformation service
+  strategies/    transformation strategies and the validating decorator
+  renderers/     HTML and PDF renderers
+samples/         example output (modified data)
+tests/           unit and integration tests
+main.py          entry point
 ```
-
-### Run
-
-```bash
-docker run --rm -v $(pwd)/samples:/data attendance-report /data/sample.pdf -o /data/
-```
-
-The output HTML and PDF files will appear in the mounted directory.
-
-## Transformation Logic
-
-### Type A
-- Entry and exit times shifted by ±5 minutes deterministically based on the date
-- Overtime calculated: hours beyond 8.0 → 125%, beyond 10.0 → 150%
-- Missing location filled with the most common location in the report
-
-### Type N
-- Entry and exit times shifted by ±5 minutes deterministically based on the date
-- Missing rows filled with the report's average daily hours
-- Hourly rate and total payment calculated from total monthly hours
-
-## Output
-
-Each input PDF produces two output files:
-
-- `output_<type>_<month>_<year>.html`
-- `output_<type>_<month>_<year>.pdf`
